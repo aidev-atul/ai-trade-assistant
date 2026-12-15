@@ -1,0 +1,6 @@
+@TradingAssistant.Api_HostAddress = http://localhost:5012
+
+GET {{TradingAssistant.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
