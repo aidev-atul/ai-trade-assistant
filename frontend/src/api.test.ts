@@ -19,6 +19,8 @@ describe('authentication API client', () => {
     await login('trader@example.test', 'MarketPass!2026')
 
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[0][0]).toBe('https://localhost:5001/api/auth/csrf')
+    expect(fetchMock.mock.calls[1][0]).toBe('https://localhost:5001/api/auth/login')
     expect(fetchMock.mock.calls[0][1]).toEqual({ credentials: 'include' })
     expect(fetchMock.mock.calls[1][1]).toMatchObject({
       method: 'POST',

@@ -163,7 +163,7 @@ public sealed class AuthController(
         new()
         {
             HttpOnly = httpOnly,
-            Secure = !environment.IsDevelopment(),
+            Secure = Request.IsHttps || !environment.IsDevelopment(),
             SameSite = _sameSiteMode,
             IsEssential = true,
             Path = "/api/auth",

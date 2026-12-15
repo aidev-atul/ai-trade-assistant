@@ -29,7 +29,8 @@ export class ApiError extends Error {
   }
 }
 
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'https://localhost:5001').replace(/\/$/, '')
+const defaultApiBaseUrl = 'https://localhost:5001'
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? defaultApiBaseUrl).replace(/\/$/, '')
 let accessToken: string | null = null
 let csrfToken: string | null = null
 let refreshInFlight: Promise<AuthResponse | null> | null = null

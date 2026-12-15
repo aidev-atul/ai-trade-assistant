@@ -51,8 +51,6 @@ New accounts are not email-confirmed in this starter because no email-delivery f
 
 ## Run locally
 
-Trust the local ASP.NET HTTPS development certificate once:
-
 ```powershell
 dotnet dev-certs https --trust
 dotnet run --project src\TradingAssistant.Api --launch-profile https
@@ -68,7 +66,7 @@ npm run dev
 Pop-Location
 ```
 
-Open the Vite URL (normally `http://localhost:5173`). The API is available at `https://localhost:5001`; liveness and PostgreSQL readiness are exposed at `/health/live` and `/health/ready`.
+Open the Vite URL at `http://localhost:5173`. The development API is available at `https://localhost:5001`; trust the ASP.NET Core development certificate so the browser can connect to it. Local development uses `SameSite=None` with `Secure` auth cookies because the SPA and API use different schemes. Production should serve both apps over HTTPS and use the default `SameSite=Strict` cookie setting when they remain same-site. Liveness and PostgreSQL readiness are exposed at `/health/live` and `/health/ready`.
 
 ## Validate
 
