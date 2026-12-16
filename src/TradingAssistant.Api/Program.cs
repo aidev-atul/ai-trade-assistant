@@ -53,66 +53,61 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-
-
-if (app.Environment.IsDevelopment())
-{
-    app.MapOpenApi();
-
-    app.UseSwaggerUI(options =>
-    {
-        options.SwaggerEndpoint(
-            "/openapi/v1.json",
-            "Trading Assistant API v1");
-
-        options.RoutePrefix = "swagger";
-
-        options.UseRequestInterceptor("""
-            (request) => {
-                const url = new URL(request.url, window.location.origin);
-                const method = (request.method || "GET").toUpperCase();
-
-                const endpoints = [
-                    "/api/auth/register",
-                    "/api/auth/login",
-                    "/api/auth/refresh",
-                    "/api/auth/logout"
-                ];
-
-                if (method !== "POST" || !endpoints.includes(url.pathname)) {
-                    return request;
-                }
-
-                return fetch("/api/auth/csrf", {
-                    method: "GET",
-                    credentials: "same-origin",
-                    cache: "no-store"
-                })
-                .then(response => {
-                    if (!response.ok) {
-                        throw new Error("Failed to obtain CSRF token");
-                    }
-
-                    return response.json();
-                })
-                .then(data => {
-                    request.headers = request.headers || {};
-                    request.headers["X-CSRF-TOKEN"] = data.token;
-                    request.credentials = "same-origin";
-                    return request;
-                });
-            }
-            """);
-    });
-}
-else
+if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();
 }
 
-
-
 app.UseHttpsRedirection();
+
+app.MapOpenApi();
+
+app.UseSwaggerUI(options =>
+{
+    options.SwaggerEndpoint(
+        "/openapi/v1.json",
+        "Trading Assistant API v1");
+
+    options.RoutePrefix = "swagger";
+
+    options.UseRequestInterceptor("""
+        (request) => {
+            const url = new URL(request.url, window.location.origin);
+            const method = (request.method || "GET").toUpperCase();
+
+            const endpoints = [
+                "/api/auth/register",
+                "/api/auth/login",
+                "/api/auth/refresh",
+                "/api/auth/logout"
+            ];
+
+            if (method !== "POST" || !endpoints.includes(url.pathname)) {
+                return request;
+            }
+
+            return fetch("/api/auth/csrf", {
+                method: "GET",
+                credentials: "same-origin",
+                cache: "no-store"
+            })
+            .then(response => {
+                if (!response.ok) {
+                    throw new Error("Failed to obtain CSRF token");
+                }
+
+                return response.json();
+            })
+            .then(data => {
+                request.headers = request.headers || {};
+                request.headers["X-CSRF-TOKEN"] = data.token;
+                request.credentials = "same-origin";
+                return request;
+            });
+        }
+        """);
+});
+
 app.UseCors("Spa");
 app.UseAuthentication();
 app.UseAuthorization();

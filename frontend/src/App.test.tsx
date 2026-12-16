@@ -30,6 +30,7 @@ describe('authenticated routes', () => {
     )
 
     expect(await screen.findByRole('heading', { name: 'Sign in to your workspace' })).toBeInTheDocument()
+    expect(screen.getByText(/Version 0\.0\.0/)).toBeInTheDocument()
   })
 
   it('shows the dashboard for an authenticated account', async () => {

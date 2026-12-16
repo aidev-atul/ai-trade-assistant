@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
 import { ApiError, getProfile, type UserProfile } from './api'
 import { AuthProvider } from './auth'
+import { appConfig } from './config'
 import { useAuth } from './useAuth'
 import './App.css'
 
@@ -114,7 +115,10 @@ function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
           <Link to={isSignup ? '/login' : '/signup'}>{isSignup ? 'Sign in' : 'Create an account'}</Link>
         </p>
       </section>
-      <p className="auth-footnote">For research organization only. No trades are placed by this app.</p>
+      <p className="auth-footnote">
+        For research organization only. No trades are placed by this app.
+        <span className="auth-version">Version {appConfig.version}</span>
+      </p>
     </main>
   )
 }
