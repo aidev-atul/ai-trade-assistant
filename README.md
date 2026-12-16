@@ -4,6 +4,8 @@ A first-step trading-research workspace built with ASP.NET Core 10, React, TypeS
 
 ## Architecture
 
+
+
 - `src/TradingAssistant.Api` — HTTP endpoints, JWT validation, CORS, and health endpoints.
 - `src/TradingAssistant.Application` — account use-case contracts shared by HTTP and future worker hosts.
 - `src/TradingAssistant.Infrastructure` — ASP.NET Core Identity, EF Core/Npgsql, and refresh-session persistence.
