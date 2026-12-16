@@ -79,6 +79,27 @@ npm run build
 Pop-Location
 ```
 
+## Deploy to Azure
+
+The GitHub Actions workflows in `.github/workflows` deploy the API and frontend independently whenever code is pushed to `main`:
+
+- [deploy-api-app-service.yml](.github/workflows/deploy-api-app-service.yml) publishes `src/TradingAssistant.Api` to Azure App Service.
+- [deploy-frontend-static-web-app.yml](.github/workflows/deploy-frontend-static-web-app.yml) builds `frontend` and deploys `frontend/dist` to Azure Static Web Apps.
+
+Before enabling the workflows:
+
+1. Create an App Service configured for .NET 10 and an Azure Static Web App connected to this repository. For the Static Web App, use the deployment token for its production environment.
+2. Configure GitHub Actions OIDC trust for `repo:aidev-atul/ai-trade-assistant:ref:refs/heads/main` on a Microsoft Entra application or user-assigned managed identity. Grant that identity the Website Contributor role scoped to the App Service.
+3. Add these repository **Actions secrets**:
+   - `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, and `AZURE_SUBSCRIPTION_ID` for the OIDC identity.
+   - `AZURE_STATIC_WEB_APPS_API_TOKEN` from the Static Web App deployment configuration.
+4. Add these repository **Actions variables**:
+   - `AZURE_WEBAPP_NAME`: the App Service resource name.
+   - `VITE_API_BASE_URL`: the deployed API's HTTPS base URL, with no trailing slash (for example, `https://api.example.com`).
+5. Configure the API App Service application settings `ConnectionStrings__TradingAssistant` (PostgreSQL connection string), `Jwt__SigningKey` (at least 32 UTF-8 bytes), and `Cors__AllowedOrigins__0` (the exact HTTPS frontend origin). Configure `Auth__CookieSameSite` as `None` when the frontend and API use different site domains; use HTTPS. Custom frontend and API domains under the same registrable domain are preferable so browser third-party-cookie restrictions do not interfere with refresh sessions.
+
+The App Service workflow uses short-lived GitHub OIDC authentication rather than a publish-profile secret. For the identity setup and Static Web Apps workflow inputs, see the [Microsoft App Service GitHub Actions guide](https://learn.microsoft.com/azure/app-service/deploy-github-actions), [Azure OIDC guide](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect), and [Static Web Apps build configuration](https://learn.microsoft.com/azure/static-web-apps/build-configuration).
+
 ## Next planned milestones
 
 See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the step-by-step checkpoints and continuation guidance. After the account foundation is stable, the next product milestone is to define market-data/news sources and storage requirements; then add ingestion and strategy workers as separate processes.
