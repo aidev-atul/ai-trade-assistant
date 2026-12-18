@@ -1,14 +1,24 @@
 import '@testing-library/jest-dom/vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { refreshSession } from './api'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  getNewsArticles,
+  getNewsLogs,
+  getNewsOverview,
+  getNewsProviders,
+  refreshSession,
+} from './api'
 import App from './App'
 
 vi.mock('./api', () => ({
   ApiError: class ApiError extends Error {
     status = 401
   },
+  getNewsArticles: vi.fn(),
+  getNewsLogs: vi.fn(),
+  getNewsOverview: vi.fn(),
+  getNewsProviders: vi.fn(),
   getProfile: vi.fn(),
   login: vi.fn(),
   logout: vi.fn(),
@@ -17,6 +27,8 @@ vi.mock('./api', () => ({
 }))
 
 describe('authenticated routes', () => {
+  afterEach(() => cleanup())
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(refreshSession).mockResolvedValue(null)
@@ -68,5 +80,42 @@ describe('authenticated routes', () => {
     )
 
     expect(await screen.findByRole('link', { name: 'Market data' })).toBeInTheDocument()
+  })
+
+  it('shows news source configuration to configured admins', async () => {
+    vi.mocked(refreshSession).mockResolvedValue({
+      accessToken: 'access-token',
+      accessTokenExpiresAt: '2026-12-13T21:00:00Z',
+      user: {
+        id: 'admin-id',
+        email: 'admin@example.test',
+        displayName: null,
+        isMarketDataAdmin: true,
+      },
+    })
+    vi.mocked(getNewsOverview).mockResolvedValue({
+      tableCount: 4,
+      totalRows: 0,
+      articleCount: 0,
+      analysisCount: 0,
+      providerCount: 0,
+      logCount: 0,
+      articlesLastHour: 0,
+      enabledProviderCount: 0,
+      runningProviderCount: 0,
+    })
+    vi.mocked(getNewsProviders).mockResolvedValue([])
+    vi.mocked(getNewsArticles).mockResolvedValue([])
+    vi.mocked(getNewsLogs).mockResolvedValue([])
+
+    render(
+      <MemoryRouter initialEntries={['/news']}>
+        <App />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('heading', { name: 'News ingestion', level: 1 })).toBeInTheDocument()
+    expect(screen.getByLabelText('Provider page/API URL')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Run now' })).toBeInTheDocument()
   })
 })

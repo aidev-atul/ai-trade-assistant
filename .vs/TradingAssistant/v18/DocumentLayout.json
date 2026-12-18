@@ -1,0 +1,73 @@
+{
+  "Version": 1,
+  "WorkspaceRootPath": "C:\\atul\\ai-trade-assistant\\14dec2026\\ai-trade-assistant\\",
+  "Documents": [
+    {
+      "AbsoluteMoniker": "D:0:0:{D4BD2E82-5D16-4CAF-AB80-FB0FA9E42FA3}|src\\TradingAssistant.News.Worker\\TradingAssistant.News.Worker.csproj|c:\\atul\\ai-trade-assistant\\14dec2026\\ai-trade-assistant\\src\\tradingassistant.news.worker\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{D4BD2E82-5D16-4CAF-AB80-FB0FA9E42FA3}|src\\TradingAssistant.News.Worker\\TradingAssistant.News.Worker.csproj|solutionrelative:src\\tradingassistant.news.worker\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{5877351E-074C-4109-98C4-2ECA4F126CFB}|src\\TradingAssistant.Api\\TradingAssistant.Api.csproj|c:\\atul\\ai-trade-assistant\\14dec2026\\ai-trade-assistant\\src\\tradingassistant.api\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}",
+      "RelativeMoniker": "D:0:0:{5877351E-074C-4109-98C4-2ECA4F126CFB}|src\\TradingAssistant.Api\\TradingAssistant.Api.csproj|solutionrelative:src\\tradingassistant.api\\program.cs||{A6C744A8-0E4A-4FC6-886A-064283054674}"
+    },
+    {
+      "AbsoluteMoniker": "D:0:0:{A2FE74E1-B743-11D0-AE1A-00A0C90FFFC3}|\u003CMiscFiles\u003E|C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\MSBuild\\Current\\Bin\\amd64\\Microsoft.Common.CurrentVersion.targets||{FA3CD31E-987B-443A-9B81-186104E8DAC1}|"
+    }
+  ],
+  "DocumentGroupContainers": [
+    {
+      "Orientation": 0,
+      "VerticalTabListWidth": 256,
+      "DocumentGroups": [
+        {
+          "DockedWidth": 200,
+          "SelectedChildIndex": 0,
+          "Children": [
+            {
+              "$type": "Document",
+              "DocumentIndex": 0,
+              "Title": "Program.cs",
+              "DocumentMoniker": "C:\\atul\\ai-trade-assistant\\14dec2026\\ai-trade-assistant\\src\\TradingAssistant.News.Worker\\Program.cs",
+              "RelativeDocumentMoniker": "src\\TradingAssistant.News.Worker\\Program.cs",
+              "ToolTip": "C:\\atul\\ai-trade-assistant\\14dec2026\\ai-trade-assistant\\src\\TradingAssistant.News.Worker\\Program.cs",
+              "RelativeToolTip": "src\\TradingAssistant.News.Worker\\Program.cs",
+              "ViewState": "AgIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-18T09:10:36.948Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 1,
+              "Title": "Program.cs",
+              "DocumentMoniker": "C:\\atul\\ai-trade-assistant\\14dec2026\\ai-trade-assistant\\src\\TradingAssistant.Api\\Program.cs",
+              "RelativeDocumentMoniker": "src\\TradingAssistant.Api\\Program.cs",
+              "ToolTip": "C:\\atul\\ai-trade-assistant\\14dec2026\\ai-trade-assistant\\src\\TradingAssistant.Api\\Program.cs",
+              "RelativeToolTip": "src\\TradingAssistant.Api\\Program.cs",
+              "ViewState": "AgIAAEwAAAAANDMzM7MSwCwAAAAAAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.000738|",
+              "WhenOpened": "2026-12-18T09:09:56.033Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%2"
+            },
+            {
+              "$type": "Document",
+              "DocumentIndex": 2,
+              "Title": "Microsoft.Common.CurrentVersion.targets",
+              "DocumentMoniker": "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\MSBuild\\Current\\Bin\\amd64\\Microsoft.Common.CurrentVersion.targets",
+              "RelativeDocumentMoniker": "..\\..\\..\\..\\Program Files\\Microsoft Visual Studio\\18\\Community\\MSBuild\\Current\\Bin\\amd64\\Microsoft.Common.CurrentVersion.targets",
+              "ToolTip": "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\MSBuild\\Current\\Bin\\amd64\\Microsoft.Common.CurrentVersion.targets",
+              "RelativeToolTip": "..\\..\\..\\..\\Program Files\\Microsoft Visual Studio\\18\\Community\\MSBuild\\Current\\Bin\\amd64\\Microsoft.Common.CurrentVersion.targets",
+              "ViewState": "AgIAAGcVAAAAAAAAAAAawHUVAAAjAAAAAAAAAA==",
+              "Icon": "ae27a6b0-e345-4288-96df-5eaf394ee369.003801|",
+              "WhenOpened": "2026-12-18T09:06:19.317Z",
+              "EditorCaption": "",
+              "OwnerCaption": "%3"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

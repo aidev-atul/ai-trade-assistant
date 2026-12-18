@@ -164,6 +164,20 @@ public sealed class AccountFlowTests : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.OK, readiness.StatusCode);
     }
 
+    [Fact]
+    public async Task Api_root_redirects_to_swagger_ui()
+    {
+        using var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false
+        });
+
+        using var response = await client.GetAsync("/");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/swagger", response.Headers.Location?.OriginalString);
+    }
+
     private static async Task Register(HttpClient client, string csrfToken, string email)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/register")

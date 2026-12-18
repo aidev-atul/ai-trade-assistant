@@ -10,10 +10,13 @@ A trading-research workspace built with ASP.NET Core 10, React, TypeScript, and 
 - `src/TradingAssistant.Application` — account use-case contracts shared by HTTP and future worker hosts.
 - `src/TradingAssistant.Infrastructure` — ASP.NET Core Identity, EF Core/Npgsql, and refresh-session persistence.
 - `src/TradingAssistant.MarketData.Worker` — separately hosted provider streaming and candle-aggregation background services.
+- `src/TradingAssistant.News.Worker` — separately hosted scheduled news ingestion and optional AI impact-analysis background services.
 - `tests/TradingAssistant.Api.Tests` — API lifecycle tests using an isolated SQLite database.
 - `frontend` — React + TypeScript + Vite single-page app.
 
 Provider protocols are isolated in infrastructure adapters and emit a common tick contract. The API handles configuration, administration, webhooks, and market-data reads; the worker process maintains provider streams and creates one-minute OHLCV candles. Future data providers can be added without changing candle persistence or downstream API contracts. Strategy processing is not implemented.
+
+News providers use provider-specific website/API adapters that map provider payloads to a common article contract. The API stores provider URLs, normalized articles, raw provider data, analysis queue/results, and operational logs in PostgreSQL. `TradingAssistant.News.Worker` polls enabled providers and can optionally call an internal AI analysis API. Moneywise and ET Now are supported initially; adapters only fetch HTTPS URLs on their configured provider domains and do not follow redirects.
 
 ## Prerequisites
 
@@ -50,7 +53,7 @@ dotnet tool run dotnet-ef database update --project src\TradingAssistant.Infrast
 
 The design-time context factory reads the connection string from user-secrets or environment configuration. Create migrations once and commit them; subsequent database setup uses `database update`.
 
-The market-data migration adds provider configuration, instrument mappings, tick storage, one-minute candles, and service logs. Apply it before running the API or worker against a new database.
+The market-data migration adds provider configuration, instrument mappings, tick storage, one-minute candles, and service logs. The news migration adds news provider configuration, normalized/raw articles, an analysis queue/result table, and service logs. Apply migrations before running the API or workers against a new database.
 
 ## Configure market-data administration and provider access
 
@@ -77,6 +80,20 @@ Generic webhook requests use `POST /api/market-data/webhooks/GenericWebhook`, th
 
 Authenticated API clients can read normalized data through `GET /api/market-data/ticks?symbol=BTC` and `GET /api/market-data/candles?symbol=BTC&interval=1m`. The admin dashboard reports provider status, received ticks from the last hour, table/row counts, and recent operational logs.
 
+## Configure news ingestion
+
+1. Sign in as a configured market-data administrator and open `/news`.
+2. Select **Moneywise** or **ETnow**, enter the provider's listing-page URL, select **Website page** or **JSON API**, choose a polling interval from 60 seconds to 24 hours, and save. Only HTTPS URLs on `moneywise.com` or `etnownews.com` (including their subdomains) are accepted; custom ports, URL credentials, query strings, and fragments are not. Redirects are intentionally not followed. Add a provider adapter and its allowed domain in code when integrating another source.
+3. Run the separate news worker alongside the API:
+
+   ```powershell
+   dotnet run --project src\TradingAssistant.News.Worker
+   ```
+
+   The worker checks enabled providers every five seconds and fetches each source on its configured interval. The dashboard's **Run now** action schedules an immediate fetch; **Stop service** disables polling. Deploy one news-worker replica unless distributed coordination is added.
+4. The dashboard displays provider status, article/table counts, articles fetched in the last hour, recent articles, and service logs. Authenticated API clients can read normalized articles from `GET /api/news/articles`. Raw fetched markup/API records are retained in PostgreSQL but are not returned by the article read endpoint.
+5. To enable AI impact analysis, configure the worker's `NewsAnalysis__Endpoint` to an HTTPS internal API URL. Optionally configure `NewsAnalysis__BearerToken` using secret storage; the worker sends provider, title, summary, URL, publication time, and raw data, and expects `{ "sentiment": "...", "impact": "...", "analysis": {} }`. New articles are queued in `news_analysis`; failures are logged and retried with backoff. The analysis worker remains disabled when no endpoint is configured. Keep the token in user-secrets or managed secret storage.
+
 New accounts are not email-confirmed in this starter because no email-delivery flow is configured. Add email verification, recovery, and operational monitoring before making registration publicly available.
 
 ## Run locally
@@ -96,7 +113,7 @@ npm run dev
 Pop-Location
 ```
 
-Open the Vite URL at `http://localhost:5173`. The development API is available at `https://localhost:5001`; trust the ASP.NET Core development certificate so the browser can connect to it. Local development uses `SameSite=None` with `Secure` auth cookies because the SPA and API use different schemes. Production should serve both apps over HTTPS and use the default `SameSite=Strict` cookie setting when they remain same-site. Liveness and PostgreSQL readiness are exposed at `/health/live` and `/health/ready`.
+Open the Vite URL at `http://localhost:5173`. The development API is available at `https://localhost:5001`; opening its base URL redirects to the Swagger UI at `/swagger`. Trust the ASP.NET Core development certificate so the browser can connect to it. Local development uses `SameSite=None` with `Secure` auth cookies because the SPA and API use different schemes. Production should serve both apps over HTTPS and use the default `SameSite=Strict` cookie setting when they remain same-site. Liveness and PostgreSQL readiness are exposed at `/health/live` and `/health/ready`.
 
 ## Validate
 
@@ -130,7 +147,7 @@ Before enabling the workflows:
 
 The App Service workflow uses short-lived GitHub OIDC authentication rather than a publish-profile secret. For the identity setup and Static Web Apps workflow inputs, see the [Microsoft App Service GitHub Actions guide](https://learn.microsoft.com/azure/app-service/deploy-github-actions), [Azure OIDC guide](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect), and [Static Web Apps build configuration](https://learn.microsoft.com/azure/static-web-apps/build-configuration).
 
-The API and frontend workflows do not deploy the market-data worker. Host `TradingAssistant.MarketData.Worker` as a separate always-on .NET process with the same PostgreSQL connection string and shared Data Protection key ring as the API.
+The API and frontend workflows do not deploy the market-data or news worker. Host `TradingAssistant.MarketData.Worker` and `TradingAssistant.News.Worker` as separate always-on .NET processes with the same PostgreSQL connection string as the API; configure `NewsAnalysis__Endpoint` and its optional bearer token only on the News Worker. Market-data credentials require the API and market-data worker to share a durable Data Protection key ring.
 
 ## Next planned milestones
 

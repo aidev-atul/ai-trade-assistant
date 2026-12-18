@@ -5,14 +5,25 @@ import {
   getMarketDataLogs,
   getMarketDataOverview,
   getMarketDataProviders,
+  getNewsArticles,
+  getNewsLogs,
+  getNewsOverview,
+  getNewsProviders,
   getProfile,
+  runNewsProvider,
   runMarketDataProvider,
+  saveNewsProvider,
   saveMarketDataProvider,
+  stopNewsProvider,
   saveMarketInstrument,
   stopMarketDataProvider,
   type MarketDataLog,
   type MarketDataOverview,
   type MarketDataProvider,
+  type NewsArticle,
+  type NewsOverview,
+  type NewsProvider,
+  type NewsServiceLog,
   type UserProfile,
 } from './api'
 import { AuthProvider } from './auth'
@@ -31,6 +42,7 @@ function App() {
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/profile" element={<ProfilePage />} />
           <Route path="/market-data" element={<MarketDataAdminRoute />} />
+          <Route path="/news" element={<NewsAdminRoute />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
@@ -166,7 +178,12 @@ function ProtectedLayout() {
         <Link to="/dashboard" className="brand"><span className="brand-mark">T</span> Trading Assistant</Link>
         <nav aria-label="Main navigation">
           <NavLink to="/dashboard">Dashboard</NavLink>
-          {user.isMarketDataAdmin && <NavLink to="/market-data">Market data</NavLink>}
+          {user.isMarketDataAdmin && (
+            <>
+              <NavLink to="/market-data">Market data</NavLink>
+              <NavLink to="/news">News ingestion</NavLink>
+            </>
+          )}
           <NavLink to="/profile">Profile</NavLink>
         </nav>
         <div className="topbar-user">
@@ -204,6 +221,15 @@ function DashboardPage() {
             : <p className="muted">Market data administration is restricted.</p>}
         </article>
         <article className="status-card">
+          <div className="card-icon strategy-icon" aria-hidden="true">◉</div>
+          <p className="eyebrow">MARKET NEWS</p>
+          <h2>News ingestion</h2>
+          <p className="muted">Collect provider-independent market news and review service activity.</p>
+          {user?.isMarketDataAdmin
+            ? <Link className="text-link" to="/news">Open news dashboard <span aria-hidden="true">→</span></Link>
+            : <p className="muted">News administration is restricted.</p>}
+        </article>
+        <article className="status-card">
           <div className="card-icon strategy-icon" aria-hidden="true">◇</div>
           <p className="eyebrow">STRATEGY WORKSPACE</p>
           <h2>Coming later</h2>
@@ -229,6 +255,262 @@ function MarketDataAdminRoute() {
   return user?.isMarketDataAdmin
     ? <MarketDataPage />
     : <Navigate to="/dashboard" replace />
+}
+
+function NewsAdminRoute() {
+  const { user } = useAuth()
+  return user?.isMarketDataAdmin
+    ? <NewsAdminPage />
+    : <Navigate to="/dashboard" replace />
+}
+
+const newsProviderChoices = ['Moneywise', 'ETnow'] as const
+
+function NewsAdminPage() {
+  const [overview, setOverview] = useState<NewsOverview | null>(null)
+  const [providers, setProviders] = useState<NewsProvider[]>([])
+  const [articles, setArticles] = useState<NewsArticle[]>([])
+  const [logs, setLogs] = useState<NewsServiceLog[]>([])
+  const [selectedProvider, setSelectedProvider] = useState<string>(newsProviderChoices[0])
+  const [sourceUrl, setSourceUrl] = useState('')
+  const [integrationType, setIntegrationType] = useState('Website')
+  const [pollIntervalSeconds, setPollIntervalSeconds] = useState(300)
+  const [isEnabled, setIsEnabled] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+  const initialized = useRef(false)
+
+  const refresh = useCallback(async () => {
+    try {
+      const [nextOverview, nextProviders, nextArticles, nextLogs] = await Promise.all([
+        getNewsOverview(),
+        getNewsProviders(),
+        getNewsArticles(),
+        getNewsLogs(),
+      ])
+      setOverview(nextOverview)
+      setProviders(nextProviders)
+      setArticles(nextArticles)
+      setLogs(nextLogs)
+      if (!initialized.current) {
+        const initial = nextProviders.find(provider => provider.provider === selectedProvider)
+        setSourceUrl(initial?.sourceUrl ?? '')
+        setIntegrationType(initial?.integrationType ?? 'Website')
+        setPollIntervalSeconds(initial?.pollIntervalSeconds ?? 300)
+        setIsEnabled(initial?.isEnabled ?? false)
+        initialized.current = true
+      }
+      setError('')
+    } catch (caught) {
+      setError(caught instanceof ApiError
+        ? caught.message
+        : 'News service status could not be loaded. Please try again.')
+    }
+  }, [selectedProvider])
+
+  useEffect(() => {
+    const initialRefresh = window.setTimeout(() => void refresh(), 0)
+    const timer = window.setInterval(() => void refresh(), 30_000)
+    return () => {
+      window.clearTimeout(initialRefresh)
+      window.clearInterval(timer)
+    }
+  }, [refresh])
+
+  const selectedConfiguration = providers.find(provider => provider.provider === selectedProvider)
+
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    setIsSaving(true)
+    try {
+      await saveNewsProvider(
+        selectedProvider,
+        sourceUrl.trim(),
+        integrationType,
+        pollIntervalSeconds,
+        isEnabled,
+      )
+      setNotice(`${selectedProvider} news source saved.`)
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'News source could not be saved.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function handleProviderAction(action: 'run' | 'stop') {
+    setError('')
+    setNotice('')
+    try {
+      if (action === 'run') {
+        await runNewsProvider(selectedProvider)
+        setNotice('Manual fetch requested. Service status will update when the worker processes it.')
+      } else {
+        await stopNewsProvider(selectedProvider)
+        setNotice('Provider polling stop requested.')
+      }
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'News provider action could not be completed.')
+    }
+  }
+
+  return (
+    <main className="page-content market-data-page news-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">ADMINISTRATION</p>
+          <h1>News ingestion</h1>
+          <p className="muted">Configure news sources, review normalized articles, and monitor worker activity.</p>
+        </div>
+        <button className="button button-quiet" onClick={() => void refresh()} type="button">Refresh status</button>
+      </div>
+      {error && <p className="global-error" role="alert">{error}</p>}
+      {notice && <p className="market-data-notice" role="status">{notice}</p>}
+      <section className="market-metrics" aria-label="News service metrics">
+        <MetricCard label="Tables" value={overview?.tableCount} />
+        <MetricCard label="Stored rows" value={overview?.totalRows} />
+        <MetricCard label="Articles" value={overview?.articleCount} />
+        <MetricCard label="Articles · last hour" value={overview?.articlesLastHour} />
+        <MetricCard label="Services running" value={overview?.runningProviderCount} />
+        <MetricCard label="Enabled services" value={overview?.enabledProviderCount} />
+      </section>
+      <section className="market-data-panel">
+        <div className="market-data-panel-heading">
+          <div><p className="eyebrow">PROVIDER SETUP</p><h2>Source configuration</h2></div>
+          <label>
+            Provider
+            <select
+              onChange={event => {
+                const provider = event.target.value
+                const configured = providers.find(item => item.provider === provider)
+                setSelectedProvider(provider)
+                setSourceUrl(configured?.sourceUrl ?? '')
+                setIntegrationType(configured?.integrationType ?? 'Website')
+                setPollIntervalSeconds(configured?.pollIntervalSeconds ?? 300)
+                setIsEnabled(configured?.isEnabled ?? false)
+              }}
+              value={selectedProvider}
+            >
+              {newsProviderChoices.map(provider => <option key={provider} value={provider}>{provider}</option>)}
+            </select>
+          </label>
+        </div>
+        <form className="market-data-form" onSubmit={handleSave}>
+          <label>
+            Provider page/API URL
+            <input
+              autoComplete="url"
+              maxLength={2048}
+              onChange={event => setSourceUrl(event.target.value)}
+              placeholder={selectedProvider === 'Moneywise'
+                ? 'https://www.moneywise.com/…'
+                : 'https://www.etnownews.com/…'}
+              required
+              type="url"
+              value={sourceUrl}
+            />
+          </label>
+          <label>
+            Integration
+            <select onChange={event => setIntegrationType(event.target.value)} value={integrationType}>
+              <option value="Website">Website page</option>
+              <option value="Api">JSON API</option>
+            </select>
+          </label>
+          <label>
+            Poll interval (seconds)
+            <input
+              max={86400}
+              min={60}
+              onChange={event => setPollIntervalSeconds(Number(event.target.value))}
+              required
+              type="number"
+              value={pollIntervalSeconds}
+            />
+          </label>
+          <label className="checkbox-field">
+            <input checked={isEnabled} onChange={event => setIsEnabled(event.target.checked)} type="checkbox" />
+            Enabled
+          </label>
+          <button className="button button-primary" disabled={isSaving} type="submit">
+            {isSaving ? 'Saving…' : 'Save provider'}
+          </button>
+        </form>
+        <div className="provider-runtime">
+          <p><strong>Status:</strong> {selectedConfiguration?.status ?? 'Not configured'}</p>
+          <p><strong>Last run:</strong> {selectedConfiguration?.lastRunAt
+            ? new Date(selectedConfiguration.lastRunAt).toLocaleString()
+            : 'No run recorded'}</p>
+          <p><strong>Last successful run:</strong> {selectedConfiguration?.lastSuccessfulRunAt
+            ? new Date(selectedConfiguration.lastSuccessfulRunAt).toLocaleString()
+            : 'No successful run recorded'}</p>
+          <p><strong>Last new article:</strong> {selectedConfiguration?.lastArticleAt
+            ? new Date(selectedConfiguration.lastArticleAt).toLocaleString()
+            : 'No articles fetched'}</p>
+          {selectedConfiguration?.lastError
+            && <p className="form-error"><strong>Latest error:</strong> {selectedConfiguration.lastError}</p>}
+          <div className="market-data-actions">
+            <button className="button button-primary" onClick={() => void handleProviderAction('run')} type="button">
+              Run now
+            </button>
+            <button className="button button-quiet" onClick={() => void handleProviderAction('stop')} type="button">
+              Stop service
+            </button>
+          </div>
+        </div>
+      </section>
+      <section className="market-data-panel">
+        <div className="market-data-panel-heading">
+          <div><p className="eyebrow">NORMALIZED NEWS</p><h2>Recent articles</h2></div>
+          <span className="muted">{overview?.analysisCount ?? 0} queued/analyzed</span>
+        </div>
+        <div className="market-table-wrap">
+          <table>
+            <thead><tr><th>Published</th><th>Provider</th><th>Headline</th><th>Summary</th></tr></thead>
+            <tbody>
+              {articles.slice(0, 25).map(article => (
+                <tr key={article.id}>
+                  <td>{article.publishedAt ? new Date(article.publishedAt).toLocaleString() : '—'}</td>
+                  <td>{article.provider}</td>
+                  <td><a href={article.url} rel="noreferrer" target="_blank">{article.title}</a></td>
+                  <td>{article.summary ?? '—'}</td>
+                </tr>
+              ))}
+              {!articles.length && <tr><td colSpan={4}>No news articles have been fetched.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="market-data-panel">
+        <div className="market-data-panel-heading">
+          <div><p className="eyebrow">SERVICE ACTIVITY</p><h2>Recent logs</h2></div>
+          <span className="muted">{overview?.logCount ?? 0} total log rows</span>
+        </div>
+        <div className="market-table-wrap">
+          <table>
+            <thead><tr><th>Time</th><th>Provider</th><th>Level</th><th>Event</th><th>Details</th></tr></thead>
+            <tbody>
+              {logs.slice(0, 25).map(log => (
+                <tr key={log.id}>
+                  <td>{new Date(log.occurredAt).toLocaleString()}</td>
+                  <td>{log.provider ?? 'System'}</td>
+                  <td>{log.level}</td>
+                  <td>{log.event}</td>
+                  <td>{log.message}</td>
+                </tr>
+              ))}
+              {!logs.length && <tr><td colSpan={5}>No news service events have been recorded.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  )
 }
 
 const providerChoices = [

@@ -4,6 +4,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TradingAssistant.Application.Accounts;
 using TradingAssistant.Infrastructure.MarketData;
+using TradingAssistant.Infrastructure.News;
 
 namespace TradingAssistant.Infrastructure.Identity;
 
@@ -43,6 +44,7 @@ public static class InfrastructureRegistration
 
         services.AddScoped<IAccountService, AccountService>();
         services.AddMarketData(configuration);
+        services.AddNewsIngestion(configuration);
         return services;
     }
 }

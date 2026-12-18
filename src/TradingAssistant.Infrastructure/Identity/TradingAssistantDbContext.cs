@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using TradingAssistant.Infrastructure.MarketData;
+using TradingAssistant.Infrastructure.News;
 
 namespace TradingAssistant.Infrastructure.Identity;
 
@@ -15,6 +16,10 @@ public sealed class TradingAssistantDbContext(
     public DbSet<MarketTickEntity> MarketTicks => Set<MarketTickEntity>();
     public DbSet<MarketCandleEntity> MarketCandles => Set<MarketCandleEntity>();
     public DbSet<MarketDataServiceLog> MarketDataServiceLogs => Set<MarketDataServiceLog>();
+    public DbSet<NewsProviderConfiguration> NewsProviders => Set<NewsProviderConfiguration>();
+    public DbSet<NewsArticleEntity> NewsArticles => Set<NewsArticleEntity>();
+    public DbSet<NewsAnalysisEntity> NewsAnalyses => Set<NewsAnalysisEntity>();
+    public DbSet<NewsServiceLog> NewsServiceLogs => Set<NewsServiceLog>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -104,6 +109,62 @@ public sealed class TradingAssistantDbContext(
         builder.Entity<MarketDataServiceLog>(entity =>
         {
             entity.ToTable("market_data_service_logs");
+            entity.HasKey(log => log.Id);
+            entity.Property(log => log.Provider).HasMaxLength(40);
+            entity.Property(log => log.Level).HasMaxLength(12).IsRequired();
+            entity.Property(log => log.Event).HasMaxLength(60).IsRequired();
+            entity.Property(log => log.Message).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(log => log.OccurredAt);
+        });
+
+        builder.Entity<NewsProviderConfiguration>(entity =>
+        {
+            entity.ToTable("news_providers");
+            entity.HasKey(provider => provider.Id);
+            entity.Property(provider => provider.Provider).HasMaxLength(40).IsRequired();
+            entity.Property(provider => provider.SourceUrl).HasMaxLength(2048).IsRequired();
+            entity.Property(provider => provider.IntegrationType).HasMaxLength(16).IsRequired();
+            entity.Property(provider => provider.LastError).HasMaxLength(500);
+            entity.HasIndex(provider => provider.Provider).IsUnique();
+            entity.HasIndex(provider => new { provider.IsEnabled, provider.NextRunAt });
+        });
+
+        builder.Entity<NewsArticleEntity>(entity =>
+        {
+            entity.ToTable("news_articles");
+            entity.HasKey(article => article.Id);
+            entity.Property(article => article.Provider).HasMaxLength(40).IsRequired();
+            entity.Property(article => article.Fingerprint).HasMaxLength(64).IsRequired();
+            entity.Property(article => article.ExternalId).HasMaxLength(200);
+            entity.Property(article => article.Title).HasMaxLength(500).IsRequired();
+            entity.Property(article => article.Summary).HasMaxLength(4000);
+            entity.Property(article => article.Url).HasMaxLength(2048).IsRequired();
+            entity.Property(article => article.RawData).IsRequired();
+            entity.HasIndex(article => new { article.Provider, article.Fingerprint }).IsUnique();
+            entity.HasIndex(article => article.PublishedAt);
+            entity.HasIndex(article => article.FetchedAt);
+        });
+
+        builder.Entity<NewsAnalysisEntity>(entity =>
+        {
+            entity.ToTable("news_analysis");
+            entity.HasKey(analysis => analysis.Id);
+            entity.Property(analysis => analysis.Status).HasMaxLength(16).IsRequired();
+            entity.Property(analysis => analysis.Sentiment).HasMaxLength(32);
+            entity.Property(analysis => analysis.Impact).HasMaxLength(32);
+            entity.Property(analysis => analysis.AnalysisJson).HasColumnType("jsonb");
+            entity.Property(analysis => analysis.LastError).HasMaxLength(500);
+            entity.HasIndex(analysis => analysis.NewsArticleId).IsUnique();
+            entity.HasIndex(analysis => new { analysis.Status, analysis.NextAttemptAt });
+            entity.HasOne<NewsArticleEntity>()
+                .WithOne()
+                .HasForeignKey<NewsAnalysisEntity>(analysis => analysis.NewsArticleId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<NewsServiceLog>(entity =>
+        {
+            entity.ToTable("news_service_logs");
             entity.HasKey(log => log.Id);
             entity.Property(log => log.Provider).HasMaxLength(40);
             entity.Property(log => log.Level).HasMaxLength(12).IsRequired();

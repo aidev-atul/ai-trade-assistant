@@ -55,6 +55,52 @@ export interface MarketDataLog {
   message: string
 }
 
+export interface NewsOverview {
+  tableCount: number
+  totalRows: number
+  articleCount: number
+  analysisCount: number
+  providerCount: number
+  logCount: number
+  articlesLastHour: number
+  enabledProviderCount: number
+  runningProviderCount: number
+}
+
+export interface NewsProvider {
+  id: string
+  provider: string
+  sourceUrl: string
+  integrationType: string
+  pollIntervalSeconds: number
+  isEnabled: boolean
+  status: string
+  lastRunAt: string | null
+  lastSuccessfulRunAt: string | null
+  lastArticleAt: string | null
+  lastError: string | null
+}
+
+export interface NewsArticle {
+  id: number
+  provider: string
+  externalId: string | null
+  title: string
+  summary: string | null
+  url: string
+  publishedAt: string | null
+  fetchedAt: string
+}
+
+export interface NewsServiceLog {
+  id: number
+  occurredAt: string
+  provider: string | null
+  level: string
+  event: string
+  message: string
+}
+
 interface CsrfTokenResponse {
   token: string
 }
@@ -62,6 +108,7 @@ interface CsrfTokenResponse {
 interface AccountErrorResponse {
   code?: string
   errors?: string[]
+  message?: string
 }
 
 export class ApiError extends Error {
@@ -105,6 +152,8 @@ async function readError(response: Response): Promise<ApiError> {
     const body = (await response.json()) as AccountErrorResponse
     if (body.errors?.length) {
       message = body.errors.join(' ')
+    } else if (body.message) {
+      message = body.message
     } else if (body.code === 'invalid_credentials') {
       message = 'The email or password is incorrect.'
     } else if (body.code === 'invalid_refresh_token') {
@@ -228,6 +277,51 @@ export async function runMarketDataProvider(provider: string) {
 
 export async function stopMarketDataProvider(provider: string) {
   await authorizedRequest(`/api/market-data/providers/${encodeURIComponent(provider)}/stop`, {
+    method: 'POST',
+  })
+}
+
+export async function getNewsOverview() {
+  return readJson<NewsOverview>(await authorizedRequest('/api/news/admin/overview'))
+}
+
+export async function getNewsProviders() {
+  return readJson<NewsProvider[]>(await authorizedRequest('/api/news/admin/providers'))
+}
+
+export async function getNewsArticles() {
+  return readJson<NewsArticle[]>(await authorizedRequest('/api/news/articles?limit=100'))
+}
+
+export async function getNewsLogs() {
+  return readJson<NewsServiceLog[]>(await authorizedRequest('/api/news/admin/logs?limit=100'))
+}
+
+export async function saveNewsProvider(
+  provider: string,
+  sourceUrl: string,
+  integrationType: string,
+  pollIntervalSeconds: number,
+  isEnabled: boolean,
+) {
+  return readJson<NewsProvider>(await authorizedRequest(
+    `/api/news/admin/providers/${encodeURIComponent(provider)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sourceUrl, integrationType, pollIntervalSeconds, isEnabled }),
+    },
+  ))
+}
+
+export async function runNewsProvider(provider: string) {
+  await authorizedRequest(`/api/news/admin/providers/${encodeURIComponent(provider)}/run`, {
+    method: 'POST',
+  })
+}
+
+export async function stopNewsProvider(provider: string) {
+  await authorizedRequest(`/api/news/admin/providers/${encodeURIComponent(provider)}/stop`, {
     method: 'POST',
   })
 }
