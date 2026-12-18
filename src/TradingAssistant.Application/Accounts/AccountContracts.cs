@@ -4,7 +4,11 @@ public sealed record RegisterAccountCommand(string Email, string Password, strin
 
 public sealed record LoginCommand(string Email, string Password);
 
-public sealed record UserProfile(string Id, string Email, string? DisplayName);
+public sealed record UserProfile(
+    string Id,
+    string Email,
+    string? DisplayName,
+    bool IsMarketDataAdmin = false);
 
 public sealed record AuthenticatedAccount(
     string AccessToken,

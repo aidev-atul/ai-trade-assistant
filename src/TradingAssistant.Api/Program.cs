@@ -42,7 +42,11 @@ builder.Services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationSc
             ClockSkew = TimeSpan.FromSeconds(30)
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy("MarketDataAdmin", policy =>
+        policy.RequireClaim("market_data_admin", "true"));
+});
 builder.Services.AddCors(options => options.AddPolicy("Spa", policy =>
     policy.WithOrigins(allowedOrigins)
         .AllowAnyHeader()

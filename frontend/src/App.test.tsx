@@ -37,7 +37,7 @@ describe('authenticated routes', () => {
     vi.mocked(refreshSession).mockResolvedValue({
       accessToken: 'access-token',
       accessTokenExpiresAt: '2026-12-13T21:00:00Z',
-      user: { id: 'user-id', email: 'trader@example.test', displayName: null },
+      user: { id: 'user-id', email: 'trader@example.test', displayName: null, isMarketDataAdmin: false },
     })
 
     render(
@@ -47,5 +47,26 @@ describe('authenticated routes', () => {
     )
 
     expect(await screen.findByRole('heading', { name: /Good to have you here/ })).toBeInTheDocument()
+  })
+
+  it('shows market-data administration only to configured admins', async () => {
+    vi.mocked(refreshSession).mockResolvedValue({
+      accessToken: 'access-token',
+      accessTokenExpiresAt: '2026-12-13T21:00:00Z',
+      user: {
+        id: 'admin-id',
+        email: 'admin@example.test',
+        displayName: null,
+        isMarketDataAdmin: true,
+      },
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <App />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('link', { name: 'Market data' })).toBeInTheDocument()
   })
 })

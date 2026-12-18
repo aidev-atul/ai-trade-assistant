@@ -1,6 +1,20 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
-import { ApiError, getProfile, type UserProfile } from './api'
+import {
+  ApiError,
+  getMarketDataLogs,
+  getMarketDataOverview,
+  getMarketDataProviders,
+  getProfile,
+  runMarketDataProvider,
+  saveMarketDataProvider,
+  saveMarketInstrument,
+  stopMarketDataProvider,
+  type MarketDataLog,
+  type MarketDataOverview,
+  type MarketDataProvider,
+  type UserProfile,
+} from './api'
 import { AuthProvider } from './auth'
 import { appConfig } from './config'
 import { useAuth } from './useAuth'
@@ -16,6 +30,7 @@ function App() {
           <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/market-data" element={<MarketDataAdminRoute />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
@@ -151,6 +166,7 @@ function ProtectedLayout() {
         <Link to="/dashboard" className="brand"><span className="brand-mark">T</span> Trading Assistant</Link>
         <nav aria-label="Main navigation">
           <NavLink to="/dashboard">Dashboard</NavLink>
+          {user.isMarketDataAdmin && <NavLink to="/market-data">Market data</NavLink>}
           <NavLink to="/profile">Profile</NavLink>
         </nav>
         <div className="topbar-user">
@@ -173,7 +189,7 @@ function DashboardPage() {
         <div>
           <p className="eyebrow">OVERVIEW</p>
           <h1>Good to have you here{user?.displayName ? `, ${user.displayName}` : ''}.</h1>
-          <p className="muted">Your workspace is ready. Market data and strategy tools can be added when you need them.</p>
+          <p className="muted">Your workspace is ready. Review configured market data services and their latest activity.</p>
         </div>
         <span className="status-pill"><span /> Foundation build</span>
       </div>
@@ -181,8 +197,11 @@ function DashboardPage() {
         <article className="status-card">
           <div className="card-icon market-icon" aria-hidden="true">↗</div>
           <p className="eyebrow">MARKET DATA</p>
-          <h2>Not connected</h2>
-          <p className="muted">Price and news sources have not been configured.</p>
+          <h2>Ingestion service</h2>
+          <p className="muted">Configure providers, instruments, and ingestion operations.</p>
+          {user?.isMarketDataAdmin
+            ? <Link className="text-link" to="/market-data">Open market data dashboard <span aria-hidden="true">→</span></Link>
+            : <p className="muted">Market data administration is restricted.</p>}
         </article>
         <article className="status-card">
           <div className="card-icon strategy-icon" aria-hidden="true">◇</div>
@@ -202,6 +221,310 @@ function DashboardPage() {
         <p>This application is a research workspace, not financial advice. It does not place trades.</p>
       </div>
     </main>
+  )
+}
+
+function MarketDataAdminRoute() {
+  const { user } = useAuth()
+  return user?.isMarketDataAdmin
+    ? <MarketDataPage />
+    : <Navigate to="/dashboard" replace />
+}
+
+const providerChoices = [
+  { name: 'Binance', transports: ['WebSocket', 'RestPolling'], credentials: [] as string[] },
+  { name: 'Zerodha', transports: ['WebSocket'], credentials: ['ApiKey', 'AccessToken'] },
+  { name: 'GenericWebhook', transports: ['Webhook'], credentials: ['WebhookToken'] },
+] as const
+
+function MarketDataPage() {
+  const [overview, setOverview] = useState<MarketDataOverview | null>(null)
+  const [providers, setProviders] = useState<MarketDataProvider[]>([])
+  const [logs, setLogs] = useState<MarketDataLog[]>([])
+  const [selectedProvider, setSelectedProvider] = useState<string>(providerChoices[0].name)
+  const [transport, setTransport] = useState<string>(providerChoices[0].transports[0])
+  const [credentials, setCredentials] = useState<Record<string, string>>({})
+  const [canonicalSymbol, setCanonicalSymbol] = useState('')
+  const [providerSymbol, setProviderSymbol] = useState('')
+  const [providerInstrumentId, setProviderInstrumentId] = useState('')
+  const [isEnabled, setIsEnabled] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [isSaving, setIsSaving] = useState(false)
+  const initialized = useRef(false)
+
+  const refresh = useCallback(async () => {
+    try {
+      const [nextOverview, nextProviders, nextLogs] = await Promise.all([
+        getMarketDataOverview(),
+        getMarketDataProviders(),
+        getMarketDataLogs(),
+      ])
+      setOverview(nextOverview)
+      setProviders(nextProviders)
+      setLogs(nextLogs)
+      if (!initialized.current) {
+        const initialConfiguration = nextProviders.find(provider => provider.provider === selectedProvider)
+        setTransport(initialConfiguration?.transport ?? providerChoices[0].transports[0])
+        setIsEnabled(initialConfiguration?.isEnabled ?? false)
+        initialized.current = true
+      }
+      setError('')
+    } catch (caught) {
+      setError(caught instanceof ApiError
+        ? caught.message
+        : 'Market data status could not be loaded. Please try again.')
+    }
+  }, [selectedProvider])
+
+  useEffect(() => {
+    const initialRefresh = window.setTimeout(() => void refresh(), 0)
+    const timer = window.setInterval(() => void refresh(), 30_000)
+    return () => {
+      window.clearTimeout(initialRefresh)
+      window.clearInterval(timer)
+    }
+  }, [refresh])
+
+  const selectedChoice = providerChoices.find(choice => choice.name === selectedProvider) ?? providerChoices[0]
+  const selectedConfiguration = providers.find(provider => provider.provider === selectedProvider)
+
+  async function handleSaveProvider(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    setIsSaving(true)
+    try {
+      await saveMarketDataProvider(
+        selectedProvider,
+        transport,
+        isEnabled,
+        Object.fromEntries(Object.entries(credentials).filter(([, value]) => value.trim())),
+      )
+      setCredentials({})
+      setNotice(`${selectedProvider} configuration saved. Secret values are not returned by the API.`)
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Provider configuration could not be saved.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  async function handleSaveInstrument(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setNotice('')
+    try {
+      await saveMarketInstrument({
+        provider: selectedProvider,
+        canonicalSymbol,
+        providerSymbol,
+        providerInstrumentId,
+        isEnabled: true,
+      })
+      setCanonicalSymbol('')
+      setProviderSymbol('')
+      setProviderInstrumentId('')
+      setNotice('Instrument mapping saved.')
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Instrument mapping could not be saved.')
+    }
+  }
+
+  async function handleProviderAction(action: 'run' | 'stop') {
+    setError('')
+    setNotice('')
+    try {
+      if (action === 'run') {
+        await runMarketDataProvider(selectedProvider)
+        setNotice('Provider start requested. Status will update when the service connects.')
+      } else {
+        await stopMarketDataProvider(selectedProvider)
+        setNotice('Provider stop requested.')
+      }
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Provider action could not be completed.')
+    }
+  }
+
+  async function handleInstrumentToggle(instrument: MarketDataProvider['instruments'][number]) {
+    setError('')
+    setNotice('')
+    try {
+      await saveMarketInstrument({
+        provider: instrument.provider,
+        canonicalSymbol: instrument.canonicalSymbol,
+        providerSymbol: instrument.providerSymbol,
+        providerInstrumentId: instrument.providerInstrumentId,
+        isEnabled: !instrument.isEnabled,
+      })
+      setNotice(`${instrument.canonicalSymbol} mapping ${instrument.isEnabled ? 'disabled' : 'enabled'}.`)
+      await refresh()
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Instrument mapping could not be updated.')
+    }
+  }
+
+  return (
+    <main className="page-content market-data-page">
+      <div className="page-heading">
+        <div>
+          <p className="eyebrow">ADMINISTRATION</p>
+          <h1>Market data ingestion</h1>
+          <p className="muted">Configure provider connections, canonical instruments, and service operations.</p>
+        </div>
+        <button className="button button-quiet" onClick={() => void refresh()} type="button">Refresh status</button>
+      </div>
+      {error && <p className="global-error" role="alert">{error}</p>}
+      {notice && <p className="market-data-notice" role="status">{notice}</p>}
+      <section className="market-metrics" aria-label="Market data metrics">
+        <MetricCard label="Tables" value={overview?.tableCount} />
+        <MetricCard label="Stored rows" value={overview?.totalRows} />
+        <MetricCard label="Ticks · last hour" value={overview?.ticksLastHour} />
+        <MetricCard label="Candles" value={overview?.candleCount} />
+        <MetricCard label="Services running" value={overview?.runningProviderCount} />
+        <MetricCard label="Enabled services" value={overview?.enabledProviderCount} />
+      </section>
+      <section className="market-data-panel">
+        <div className="market-data-panel-heading">
+          <div>
+            <p className="eyebrow">PROVIDER SETUP</p>
+            <h2>Connections and instruments</h2>
+          </div>
+          <label>
+            Provider
+            <select
+              onChange={event => {
+                const provider = event.target.value
+                const choice = providerChoices.find(item => item.name === provider) ?? providerChoices[0]
+                const configured = providers.find(item => item.provider === provider)
+                setSelectedProvider(provider)
+                setTransport(configured?.transport ?? choice.transports[0])
+                setIsEnabled(configured?.isEnabled ?? false)
+                setCredentials({})
+              }}
+              value={selectedProvider}
+            >
+              {providerChoices.map(choice => <option key={choice.name} value={choice.name}>{choice.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <form className="market-data-form" onSubmit={handleSaveProvider}>
+          <label>
+            Integration
+            <select onChange={event => setTransport(event.target.value)} value={transport}>
+              {selectedChoice.transports.map(value => <option key={value} value={value}>{value}</option>)}
+            </select>
+          </label>
+          {selectedChoice.credentials.map(credential => (
+            <label key={credential}>
+              {credential}
+              <input
+                autoComplete="new-password"
+                onChange={event => setCredentials(current => ({ ...current, [credential]: event.target.value }))}
+                placeholder={selectedConfiguration?.hasCredentials ? 'Saved securely; leave blank to keep current value' : 'Required to connect'}
+                type="password"
+                value={credentials[credential] ?? ''}
+              />
+            </label>
+          ))}
+          <label className="checkbox-field">
+            <input checked={isEnabled} onChange={event => setIsEnabled(event.target.checked)} type="checkbox" />
+            Enabled
+          </label>
+          <button className="button button-primary" disabled={isSaving} type="submit">
+            {isSaving ? 'Saving…' : 'Save provider'}
+          </button>
+        </form>
+        <div className="provider-runtime">
+          <p><strong>Status:</strong> {selectedConfiguration?.status ?? 'Not configured'}</p>
+          <p><strong>Last connection:</strong> {selectedConfiguration?.lastConnectedAt
+            ? new Date(selectedConfiguration.lastConnectedAt).toLocaleString()
+            : 'No successful connection recorded'}</p>
+          <p><strong>Last tick:</strong> {selectedConfiguration?.lastTickAt
+            ? new Date(selectedConfiguration.lastTickAt).toLocaleString()
+            : 'No ticks received'}</p>
+          {selectedConfiguration?.lastError && <p className="form-error"><strong>Latest error:</strong> {selectedConfiguration.lastError}</p>}
+          <div className="market-data-actions">
+            <button className="button button-primary" onClick={() => void handleProviderAction('run')} type="button">Run / start service</button>
+            <button className="button button-quiet" onClick={() => void handleProviderAction('stop')} type="button">Stop service</button>
+          </div>
+        </div>
+        <form className="market-data-form instrument-form" onSubmit={handleSaveInstrument}>
+          <h3>Add or update instrument mapping</h3>
+          <label>
+            Canonical symbol
+            <input onChange={event => setCanonicalSymbol(event.target.value)} placeholder="NIFTY50" required value={canonicalSymbol} />
+          </label>
+          <label>
+            Provider symbol
+            <input onChange={event => setProviderSymbol(event.target.value)} placeholder="BTCUSDT" required value={providerSymbol} />
+          </label>
+          <label>
+            Provider instrument ID
+            <input onChange={event => setProviderInstrumentId(event.target.value)} placeholder="Provider token / symbol" required value={providerInstrumentId} />
+          </label>
+          <button className="button button-primary" type="submit">Save instrument</button>
+        </form>
+        <div className="market-table-wrap">
+          <h3>Configured instruments</h3>
+          <table>
+            <thead><tr><th>Canonical</th><th>Provider symbol</th><th>Provider ID</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              {(selectedConfiguration?.instruments ?? []).map(instrument => (
+                <tr key={instrument.id}>
+                  <td>{instrument.canonicalSymbol}</td>
+                  <td>{instrument.providerSymbol}</td>
+                  <td>{instrument.providerInstrumentId}</td>
+                  <td>{instrument.isEnabled ? 'Enabled' : 'Disabled'}</td>
+                  <td>
+                    <button className="button button-quiet" onClick={() => void handleInstrumentToggle(instrument)} type="button">
+                      {instrument.isEnabled ? 'Disable' : 'Enable'}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!selectedConfiguration?.instruments.length && <tr><td colSpan={5}>No instruments configured.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="market-data-panel">
+        <div className="market-data-panel-heading">
+          <div><p className="eyebrow">SERVICE ACTIVITY</p><h2>Recent logs</h2></div>
+          <span className="muted">{overview?.logCount ?? 0} total log rows</span>
+        </div>
+        <div className="market-table-wrap">
+          <table>
+            <thead><tr><th>Time</th><th>Provider</th><th>Level</th><th>Event</th><th>Details</th></tr></thead>
+            <tbody>
+              {logs.slice(0, 25).map(log => (
+                <tr key={log.id}>
+                  <td>{new Date(log.occurredAt).toLocaleString()}</td>
+                  <td>{log.provider ?? 'System'}</td>
+                  <td>{log.level}</td>
+                  <td>{log.event}</td>
+                  <td>{log.message}</td>
+                </tr>
+              ))}
+              {!logs.length && <tr><td colSpan={5}>No service events have been recorded.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function MetricCard({ label, value }: { label: string; value: number | undefined }) {
+  return (
+    <article className="metric-card">
+      <p className="eyebrow">{label}</p>
+      <strong>{value?.toLocaleString() ?? '—'}</strong>
+    </article>
   )
 }
 

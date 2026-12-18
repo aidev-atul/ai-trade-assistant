@@ -10,8 +10,18 @@ Build the first usable foundation of a trading assistant: ASP.NET Core Web API, 
 - React + TypeScript + Vite in `frontend/`.
 - ASP.NET Core Identity persists user accounts. Short-lived JWT access tokens are returned to the SPA and retained in memory only. Rotating, revocable refresh tokens are stored hashed in PostgreSQL and delivered through an HttpOnly cookie. State-changing authentication requests require a CSRF token.
 - Azure server/resource creation is outside this repository's scope. Supply connection strings and signing keys through user secrets or environment variables; never commit them.
-- This initial release does not implement market feeds, news collection, strategy execution, broker integrations, trading recommendations, worker services, or hosting infrastructure.
-- Future news/price ingestion and strategy processing should be separate worker processes that reuse application contracts and infrastructure services without depending on API controllers.
+- The account foundation does not implement news collection, strategy execution, trading recommendations, or trade placement. Market feeds run in the separate `TradingAssistant.MarketData.Worker` process and reuse infrastructure without depending on API controllers.
+
+## Market Data Ingestion Service — completed milestone
+
+The market-data feature builds on the existing API, shared EF Core/Npgsql context, and React SPA. It introduces normalized tick/candle storage, provider/instrument configuration, encrypted provider credentials, admin-only operational APIs, a separate worker host for ingestion/aggregation, and a dashboard. Streaming adapters own their provider protocol; webhook adapters use a provider-specific anonymous ingress endpoint with a stored verification token. Initial adapters target Binance WebSocket/REST polling, Zerodha WebSocket, and generic JSON webhooks.
+
+Administrative access is granted only to user IDs explicitly configured under `MarketData:AdminUserIds`; never infer admin status from a publicly self-registered email. Provider secrets are protected with ASP.NET Core Data Protection before database storage and are never returned by configuration APIs. Production deployments must retain the Data Protection key ring across restarts/instances.
+
+1. **Architecture and persistence:** normalized contracts, provider/instrument configuration, ticks, OHLCV candles, service logs, and an EF migration.
+2. **Provider and worker implementation:** adapter registry, Binance and Zerodha WebSocket adapters, Binance REST polling, generic webhook parsing, resilient hosted ingestion, and candle aggregation.
+3. **Operations and dashboard:** admin authorization, configuration/credential APIs, manual start/stop, metrics/log endpoints, and the React admin dashboard.
+4. **Validation and handoff:** focused backend/frontend tests, build/lint, migration/model verification, setup/security documentation, and progress update.
 
 ## Milestones and acceptance criteria
 
@@ -35,6 +45,10 @@ Build the first usable foundation of a trading assistant: ASP.NET Core Web API, 
 - [x] Milestone 3: register/login/refresh/logout/profile API, JWT validation, CSRF, secure cookies, and lifecycle tests completed.
 - [x] Milestone 4: React sign-up/sign-in/sign-out/profile/dashboard views and protected routing completed.
 - [x] Milestone 5: local integration checks, production build, lint, dependency audits, and setup handoff completed.
+- [x] Market Data milestone 1: architecture, five PostgreSQL tables, and migration.
+- [x] Market Data milestone 2: Binance WebSocket/REST polling, Zerodha WebSocket, generic webhook adapters, separate worker host, and one-minute candle aggregation.
+- [x] Market Data milestone 3: configured-admin APIs, protected credentials, webhook ingress, manual provider start/stop, market read APIs, and React administration dashboard.
+- [x] Market Data milestone 4: focused tests, release build, frontend checks, migration verification, and setup documentation.
 
 ## Validation and blockers
 
@@ -45,3 +59,8 @@ Build the first usable foundation of a trading assistant: ASP.NET Core Web API, 
 - `dotnet list TradingAssistant.sln package --vulnerable --include-transitive` — no vulnerable packages reported.
 - Initial environment had .NET 10 but no Node.js/npm or Git in PATH. Node.js LTS was installed at `C:\Program Files\nodejs`; add that folder to PATH if a new terminal does not discover `node`/`npm`. Git is not required for builds or tests.
 - No Azure server, credentials, or network access were supplied. Applying migrations and verifying TLS/connectivity against the actual Flexible Server remain operator setup steps; no Azure infrastructure is provisioned by this starter.
+- `dotnet build TradingAssistant.sln --configuration Release --no-restore` — passed with 0 warnings/errors, including the separate worker project.
+- `dotnet test TradingAssistant.sln --configuration Release --no-build` — passed (10 API, authorization, webhook, normalization, and candle tests).
+- `frontend`: `npm test` — passed (4 tests); `npm run build` and `npm run lint` — passed.
+- `dotnet-ef migrations has-pending-model-changes` — no pending model changes; `migrations script --idempotent` generated successfully.
+- PostgreSQL migration application and live Binance/Zerodha connection checks remain unverified because no database/provider credentials or network access were supplied. The worker must be deployed separately; operate one worker replica until distributed coordination is added.

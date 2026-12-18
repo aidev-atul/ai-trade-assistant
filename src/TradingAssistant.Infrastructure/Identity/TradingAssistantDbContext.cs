@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using TradingAssistant.Infrastructure.MarketData;
 
 namespace TradingAssistant.Infrastructure.Identity;
 
@@ -9,6 +10,11 @@ public sealed class TradingAssistantDbContext(
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options)
 {
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<MarketDataProviderConfiguration> MarketDataProviders => Set<MarketDataProviderConfiguration>();
+    public DbSet<MarketInstrumentConfiguration> MarketInstruments => Set<MarketInstrumentConfiguration>();
+    public DbSet<MarketTickEntity> MarketTicks => Set<MarketTickEntity>();
+    public DbSet<MarketCandleEntity> MarketCandles => Set<MarketCandleEntity>();
+    public DbSet<MarketDataServiceLog> MarketDataServiceLogs => Set<MarketDataServiceLog>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -33,6 +39,77 @@ public sealed class TradingAssistantDbContext(
                 .WithMany()
                 .HasForeignKey(token => token.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<MarketDataProviderConfiguration>(entity =>
+        {
+            entity.ToTable("market_data_providers");
+            entity.HasKey(provider => provider.Id);
+            entity.Property(provider => provider.Provider).HasMaxLength(40).IsRequired();
+            entity.Property(provider => provider.Transport).HasMaxLength(24).IsRequired();
+            entity.Property(provider => provider.EncryptedCredentials).IsRequired();
+            entity.Property(provider => provider.LastError).HasMaxLength(500);
+            entity.HasIndex(provider => provider.Provider).IsUnique();
+        });
+
+        builder.Entity<MarketInstrumentConfiguration>(entity =>
+        {
+            entity.ToTable("market_instruments");
+            entity.HasKey(instrument => instrument.Id);
+            entity.Property(instrument => instrument.Provider).HasMaxLength(40).IsRequired();
+            entity.Property(instrument => instrument.CanonicalSymbol).HasMaxLength(40).IsRequired();
+            entity.Property(instrument => instrument.ProviderSymbol).HasMaxLength(80).IsRequired();
+            entity.Property(instrument => instrument.ProviderInstrumentId).HasMaxLength(80).IsRequired();
+            entity.HasIndex(instrument => new { instrument.Provider, instrument.ProviderInstrumentId })
+                .IsUnique();
+            entity.HasIndex(instrument => instrument.CanonicalSymbol);
+        });
+
+        builder.Entity<MarketTickEntity>(entity =>
+        {
+            entity.ToTable("market_ticks");
+            entity.HasKey(tick => tick.Id);
+            entity.Property(tick => tick.Provider).HasMaxLength(40).IsRequired();
+            entity.Property(tick => tick.CanonicalSymbol).HasMaxLength(40).IsRequired();
+            entity.Property(tick => tick.ProviderInstrumentId).HasMaxLength(80).IsRequired();
+            entity.Property(tick => tick.ExternalId).HasMaxLength(120);
+            entity.Property(tick => tick.Price).HasPrecision(24, 10);
+            entity.Property(tick => tick.Quantity).HasPrecision(24, 10);
+            entity.Property(tick => tick.CumulativeVolume).HasPrecision(24, 10);
+            entity.HasIndex(tick => new { tick.CanonicalSymbol, tick.ObservedAt });
+            entity.HasIndex(tick => tick.ReceivedAt);
+            entity.HasIndex(tick => new { tick.Provider, tick.ProviderInstrumentId, tick.ExternalId })
+                .IsUnique()
+                .HasFilter("\"ExternalId\" IS NOT NULL");
+            entity.HasIndex(tick => new { tick.IsAggregated, tick.Id });
+        });
+
+        builder.Entity<MarketCandleEntity>(entity =>
+        {
+            entity.ToTable("market_candles");
+            entity.HasKey(candle => candle.Id);
+            entity.Property(candle => candle.CanonicalSymbol).HasMaxLength(40).IsRequired();
+            entity.Property(candle => candle.Interval).HasMaxLength(8).IsRequired();
+            entity.Property(candle => candle.FirstTickAt).IsRequired();
+            entity.Property(candle => candle.LastTickAt).IsRequired();
+            entity.Property(candle => candle.Open).HasPrecision(24, 10);
+            entity.Property(candle => candle.High).HasPrecision(24, 10);
+            entity.Property(candle => candle.Low).HasPrecision(24, 10);
+            entity.Property(candle => candle.Close).HasPrecision(24, 10);
+            entity.Property(candle => candle.Volume).HasPrecision(24, 10);
+            entity.HasIndex(candle => new { candle.CanonicalSymbol, candle.Interval, candle.OpenTime })
+                .IsUnique();
+        });
+
+        builder.Entity<MarketDataServiceLog>(entity =>
+        {
+            entity.ToTable("market_data_service_logs");
+            entity.HasKey(log => log.Id);
+            entity.Property(log => log.Provider).HasMaxLength(40);
+            entity.Property(log => log.Level).HasMaxLength(12).IsRequired();
+            entity.Property(log => log.Event).HasMaxLength(60).IsRequired();
+            entity.Property(log => log.Message).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(log => log.OccurredAt);
         });
     }
 }

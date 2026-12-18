@@ -2,12 +2,57 @@ export interface UserProfile {
   id: string
   email: string
   displayName: string | null
+  isMarketDataAdmin: boolean
 }
 
 export interface AuthResponse {
   accessToken: string
   accessTokenExpiresAt: string
   user: UserProfile
+}
+
+export interface MarketDataOverview {
+  tableCount: number
+  totalRows: number
+  tickCount: number
+  candleCount: number
+  providerCount: number
+  instrumentCount: number
+  logCount: number
+  ticksLastHour: number
+  enabledProviderCount: number
+  runningProviderCount: number
+}
+
+export interface MarketInstrument {
+  id: string
+  provider: string
+  canonicalSymbol: string
+  providerSymbol: string
+  providerInstrumentId: string
+  isEnabled: boolean
+}
+
+export interface MarketDataProvider {
+  id: string
+  provider: string
+  transport: string
+  isEnabled: boolean
+  status: string
+  hasCredentials: boolean
+  lastConnectedAt: string | null
+  lastTickAt: string | null
+  lastError: string | null
+  instruments: MarketInstrument[]
+}
+
+export interface MarketDataLog {
+  id: number
+  occurredAt: string
+  provider: string | null
+  level: string
+  event: string
+  message: string
 }
 
 interface CsrfTokenResponse {
@@ -131,23 +176,86 @@ export async function logout(): Promise<void> {
 }
 
 export async function getProfile(retriedAfterRefresh = false): Promise<UserProfile> {
-  const response = await fetch(`${apiBaseUrl}/api/auth/profile`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  })
-
-  if (response.status === 401) {
-    if (retriedAfterRefresh) {
-      throw await readError(response)
-    }
-    const refreshed = await refreshSession()
-    if (!refreshed) {
-      throw new ApiError('Your session has expired. Please sign in again.', 401)
-    }
-    return getProfile(true)
-  }
+  const response = await authorizedRequest('/api/auth/profile', {}, retriedAfterRefresh)
   if (!response.ok) {
     throw await readError(response)
   }
 
   return (await response.json()) as UserProfile
+}
+
+export async function getMarketDataOverview() {
+  return readJson<MarketDataOverview>(await authorizedRequest('/api/market-data/overview'))
+}
+
+export async function getMarketDataProviders() {
+  return readJson<MarketDataProvider[]>(await authorizedRequest('/api/market-data/providers'))
+}
+
+export async function getMarketDataLogs() {
+  return readJson<MarketDataLog[]>(await authorizedRequest('/api/market-data/logs?limit=100'))
+}
+
+export async function saveMarketDataProvider(
+  provider: string,
+  transport: string,
+  isEnabled: boolean,
+  credentials: Record<string, string>,
+) {
+  return readJson<MarketDataProvider>(await authorizedRequest(
+    `/api/market-data/providers/${encodeURIComponent(provider)}`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transport, isEnabled, credentials }),
+    },
+  ))
+}
+
+export async function saveMarketInstrument(instrument: Omit<MarketInstrument, 'id'>) {
+  return readJson<MarketInstrument>(await authorizedRequest('/api/market-data/instruments', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(instrument),
+  }))
+}
+
+export async function runMarketDataProvider(provider: string) {
+  await authorizedRequest(`/api/market-data/providers/${encodeURIComponent(provider)}/run`, {
+    method: 'POST',
+  })
+}
+
+export async function stopMarketDataProvider(provider: string) {
+  await authorizedRequest(`/api/market-data/providers/${encodeURIComponent(provider)}/stop`, {
+    method: 'POST',
+  })
+}
+
+async function authorizedRequest(
+  path: string,
+  init: RequestInit = {},
+  retriedAfterRefresh = false,
+): Promise<Response> {
+  const headers = new Headers(init.headers)
+  headers.set('Authorization', `Bearer ${accessToken}`)
+  const response = await fetch(`${apiBaseUrl}${path}`, { ...init, headers })
+  if (response.status !== 401) {
+    if (!response.ok) {
+      throw await readError(response)
+    }
+    return response
+  }
+  if (retriedAfterRefresh) {
+    throw await readError(response)
+  }
+  const refreshed = await refreshSession()
+  if (!refreshed) {
+    throw new ApiError('Your session has expired. Please sign in again.', 401)
+  }
+  return authorizedRequest(path, init, true)
+}
+
+async function readJson<T>(response: Response): Promise<T> {
+  return (await response.json()) as T
 }

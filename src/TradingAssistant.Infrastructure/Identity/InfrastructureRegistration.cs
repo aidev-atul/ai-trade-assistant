@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TradingAssistant.Application.Accounts;
+using TradingAssistant.Infrastructure.MarketData;
 
 namespace TradingAssistant.Infrastructure.Identity;
 
@@ -41,6 +42,7 @@ public static class InfrastructureRegistration
             .AddEntityFrameworkStores<TradingAssistantDbContext>();
 
         services.AddScoped<IAccountService, AccountService>();
+        services.AddMarketData(configuration);
         return services;
     }
 }

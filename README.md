@@ -1,6 +1,6 @@
 # Trading Assistant
 
-A first-step trading-research workspace built with ASP.NET Core 10, React, TypeScript, and Azure Database for PostgreSQL Flexible Server. The initial release provides account registration and sign-in/out, a profile, and a protected dashboard; it does not fetch market data, run strategies, give investment advice, or place trades.
+A trading-research workspace built with ASP.NET Core 10, React, TypeScript, and PostgreSQL. It provides account registration and sign-in/out, a protected dashboard, and a configurable market-data ingestion service. It does not run strategies, give investment advice, or place trades.
 
 ## Architecture
 
@@ -9,10 +9,11 @@ A first-step trading-research workspace built with ASP.NET Core 10, React, TypeS
 - `src/TradingAssistant.Api` — HTTP endpoints, JWT validation, CORS, and health endpoints.
 - `src/TradingAssistant.Application` — account use-case contracts shared by HTTP and future worker hosts.
 - `src/TradingAssistant.Infrastructure` — ASP.NET Core Identity, EF Core/Npgsql, and refresh-session persistence.
+- `src/TradingAssistant.MarketData.Worker` — separately hosted provider streaming and candle-aggregation background services.
 - `tests/TradingAssistant.Api.Tests` — API lifecycle tests using an isolated SQLite database.
 - `frontend` — React + TypeScript + Vite single-page app.
 
-News/price ingestion and strategy processing are intentionally not implemented. Future workers should be independent processes that can reuse application contracts and infrastructure without referencing API controllers.
+Provider protocols are isolated in infrastructure adapters and emit a common tick contract. The API handles configuration, administration, webhooks, and market-data reads; the worker process maintains provider streams and creates one-minute OHLCV candles. Future data providers can be added without changing candle persistence or downstream API contracts. Strategy processing is not implemented.
 
 ## Prerequisites
 
@@ -48,6 +49,33 @@ dotnet tool run dotnet-ef database update --project src\TradingAssistant.Infrast
 ```
 
 The design-time context factory reads the connection string from user-secrets or environment configuration. Create migrations once and commit them; subsequent database setup uses `database update`.
+
+The market-data migration adds provider configuration, instrument mappings, tick storage, one-minute candles, and service logs. Apply it before running the API or worker against a new database.
+
+## Configure market-data administration and provider access
+
+1. Start the API and create the account that will administer market data. The account ID is shown on the Profile page.
+2. Grant admin access to that exact ID (never grant access based on a public sign-up email), then restart the API and sign in again:
+
+   ```powershell
+   dotnet user-secrets set --project src\TradingAssistant.Api "MarketData:AdminUserIds:0" "<account-guid>"
+   ```
+
+   In hosted environments set `MarketData__AdminUserIds__0`. Admin identities are embedded in access tokens, so sign out and back in after changing the allowlist.
+3. Configure provider connections and instrument mappings at `/market-data`. Provider credentials are encrypted with ASP.NET Core Data Protection before being stored in PostgreSQL and are never returned by the API. Binance supports public WebSocket trade streams or best-effort REST polling; use WebSocket when complete high-volume tick coverage is required. Zerodha uses its Kite WebSocket API and requires a current access token; GenericWebhook accepts authenticated JSON posts.
+4. Run the separate worker process alongside the API:
+
+   ```powershell
+   dotnet run --project src\TradingAssistant.MarketData.Worker
+   ```
+
+   API and worker share the `TradingAssistant` connection string. Provider start/stop requests are persisted and the worker reconciles configuration every few seconds. Run one worker replica unless database-backed distributed coordination is added.
+
+5. In production, configure `DataProtection__KeyRingPath` to a durable, access-controlled location shared by the API and worker. Back up the key ring; database-stored provider credentials cannot be decrypted without the matching key. Protect the key-ring storage with the host's supported key-management/encryption facilities.
+
+Generic webhook requests use `POST /api/market-data/webhooks/GenericWebhook`, the `X-MarketData-Webhook-Token` header, and JSON fields `symbol`, `price`, optional `quantity`, `volume`, `id`, and `timestamp`. The configured provider symbol, canonical symbol, or provider instrument ID can identify the instrument.
+
+Authenticated API clients can read normalized data through `GET /api/market-data/ticks?symbol=BTC` and `GET /api/market-data/candles?symbol=BTC&interval=1m`. The admin dashboard reports provider status, received ticks from the last hour, table/row counts, and recent operational logs.
 
 New accounts are not email-confirmed in this starter because no email-delivery flow is configured. Add email verification, recovery, and operational monitoring before making registration publicly available.
 
@@ -102,6 +130,8 @@ Before enabling the workflows:
 
 The App Service workflow uses short-lived GitHub OIDC authentication rather than a publish-profile secret. For the identity setup and Static Web Apps workflow inputs, see the [Microsoft App Service GitHub Actions guide](https://learn.microsoft.com/azure/app-service/deploy-github-actions), [Azure OIDC guide](https://learn.microsoft.com/azure/developer/github/connect-from-azure-openid-connect), and [Static Web Apps build configuration](https://learn.microsoft.com/azure/static-web-apps/build-configuration).
 
+The API and frontend workflows do not deploy the market-data worker. Host `TradingAssistant.MarketData.Worker` as a separate always-on .NET process with the same PostgreSQL connection string and shared Data Protection key ring as the API.
+
 ## Next planned milestones
 
-See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the step-by-step checkpoints and continuation guidance. After the account foundation is stable, the next product milestone is to define market-data/news sources and storage requirements; then add ingestion and strategy workers as separate processes.
+See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for step-by-step checkpoints and continuation guidance. Future milestones can add retention/partitioning, more provider adapters, configurable candle intervals, and strategy processing.

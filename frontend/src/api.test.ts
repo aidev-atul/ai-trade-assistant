@@ -11,7 +11,7 @@ describe('authentication API client', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({
         accessToken: 'access-token',
         accessTokenExpiresAt: '2026-12-13T21:00:00Z',
-        user: { id: 'user-id', email: 'trader@example.test', displayName: null },
+        user: { id: 'user-id', email: 'trader@example.test', displayName: null, isMarketDataAdmin: false },
       }), { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 

@@ -5,6 +5,7 @@ using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using TradingAssistant.Application.Accounts;
@@ -15,9 +16,12 @@ public sealed class AccountService(
     UserManager<ApplicationUser> userManager,
     SignInManager<ApplicationUser> signInManager,
     TradingAssistantDbContext dbContext,
-    IOptions<JwtOptions> jwtOptions) : IAccountService
+    IOptions<JwtOptions> jwtOptions,
+    IConfiguration configuration) : IAccountService
 {
     private readonly JwtOptions _jwt = jwtOptions.Value;
+    private readonly HashSet<Guid> _marketDataAdminIds =
+        configuration.GetSection("MarketData:AdminUserIds").Get<HashSet<Guid>>() ?? [];
 
     public async Task<AccountOperationResult> RegisterAsync(
         RegisterAccountCommand command,
@@ -156,6 +160,10 @@ public sealed class AccountService(
             new Claim(JwtRegisteredClaimNames.Email, user.Email!),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+        if (_marketDataAdminIds.Contains(user.Id))
+        {
+            claims = [.. claims, new Claim("market_data_admin", "true")];
+        }
         var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwt.SigningKey));
         var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
         var jwt = new JwtSecurityToken(
@@ -184,8 +192,8 @@ public sealed class AccountService(
             ToProfile(user));
     }
 
-    private static UserProfile ToProfile(ApplicationUser user) =>
-        new(user.Id.ToString(), user.Email!, user.DisplayName);
+    private UserProfile ToProfile(ApplicationUser user) =>
+        new(user.Id.ToString(), user.Email!, user.DisplayName, _marketDataAdminIds.Contains(user.Id));
 
     private static string HashToken(string token) =>
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
