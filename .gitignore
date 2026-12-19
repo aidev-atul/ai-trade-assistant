@@ -27,6 +27,7 @@ bld/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+.vs/
 
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt
@@ -67,3 +68,36 @@ npm-debug.log*
 .env.*
 !.env.example
 secrets.json
+.vs/ProjectEvaluation/tradingassistant.metadata.v10.bin
+.vs/ProjectEvaluation/tradingassistant.projects.v10.bin
+.vs/ProjectEvaluation/tradingassistant.strings.v10.bin
+.vs/TradingAssistant/DesignTimeBuild/.dtbcache.v2
+.vs/TradingAssistant/FileContentIndex/6309c7a2-b604-4483-9260-d38f565297c0.vsidx
+.vs/TradingAssistant/v18/.futdcache.v2
+.vs/TradingAssistant/v18/.suo
+.vs/TradingAssistant/v18/DocumentLayout.backup.json
+.vs/TradingAssistant/v18/DocumentLayout.json
+.vs/ProjectEvaluation/tradingassistant.metadata.v10.bin
+.vs/ProjectEvaluation/tradingassistant.projects.v10.bin
+.vs/ProjectEvaluation/tradingassistant.strings.v10.bin
+.vs/TradingAssistant/DesignTimeBuild/.dtbcache.v2
+.vs/TradingAssistant/FileContentIndex/6309c7a2-b604-4483-9260-d38f565297c0.vsidx
+.vs/TradingAssistant/v18/.futdcache.v2
+.vs/TradingAssistant/v18/.suo
+.vs/TradingAssistant/v18/DocumentLayout.backup.json
+.vs/TradingAssistant/v18/DocumentLayout.json
+.vs/ProjectEvaluation/tradingassistant.metadata.v10.bin
+.vs/ProjectEvaluation/tradingassistant.projects.v10.bin
+.vs/ProjectEvaluation/tradingassistant.strings.v10.bin
+.vs/TradingAssistant/DesignTimeBuild/.dtbcache.v2
+.vs/TradingAssistant/FileContentIndex/6309c7a2-b604-4483-9260-d38f565297c0.vsidx
+.vs/TradingAssistant/v18/.futdcache.v2
+.vs/TradingAssistant/v18/.suo
+.vs/TradingAssistant/v18/DocumentLayout.backup.json
+.vs/TradingAssistant/v18/DocumentLayout.json
+.vs/TradingAssistant/DesignTimeBuild/.dtbcache.v2
+.vs/TradingAssistant/FileContentIndex/6309c7a2-b604-4483-9260-d38f565297c0.vsidx
+.vs/TradingAssistant/v18/.futdcache.v2
+.vs/TradingAssistant/v18/.suo
+.vs/TradingAssistant/v18/DocumentLayout.backup.json
+.vs/TradingAssistant/v18/DocumentLayout.json
