@@ -10,7 +10,7 @@ namespace TradingAssistant.Infrastructure.Identity;
 
 public static class InfrastructureRegistration
 {
-    public static IServiceCollection AddTradingAssistantInfrastructure(
+    public static IServiceCollection AddTradingAssistantDatabase(
         this IServiceCollection services,
         IConfiguration configuration)
     {
@@ -26,6 +26,12 @@ public static class InfrastructureRegistration
             options.UseNpgsql(connectionString);
         });
 
+        return services;
+    }
+
+    public static IServiceCollection AddTradingAssistantIdentity(
+        this IServiceCollection services)
+    {
         services.AddIdentityCore<ApplicationUser>(options =>
             {
                 options.User.RequireUniqueEmail = true;
@@ -43,6 +49,15 @@ public static class InfrastructureRegistration
             .AddEntityFrameworkStores<TradingAssistantDbContext>();
 
         services.AddScoped<IAccountService, AccountService>();
+        return services;
+    }
+
+    public static IServiceCollection AddTradingAssistantInfrastructure(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        services.AddTradingAssistantDatabase(configuration);
+        services.AddTradingAssistantIdentity();
         services.AddMarketData(configuration);
         services.AddNewsIngestion(configuration);
         return services;

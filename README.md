@@ -73,7 +73,7 @@ The market-data migration adds provider configuration, instrument mappings, tick
    dotnet run --project src\TradingAssistant.MarketData.Worker
    ```
 
-   API and worker share the `TradingAssistant` connection string. Provider start/stop requests are persisted and the worker reconciles configuration every few seconds. Run one worker replica unless database-backed distributed coordination is added.
+   The local launch profile sets `DOTNET_ENVIRONMENT=Development`, so this worker loads the API's shared user-secrets (including `ConnectionStrings:TradingAssistant`). In hosted environments, set `ConnectionStrings__TradingAssistant` instead. Provider start/stop requests are persisted and the worker reconciles configuration every few seconds. Run one worker replica unless database-backed distributed coordination is added.
 
 5. In production, configure `DataProtection__KeyRingPath` to a durable, access-controlled location shared by the API and worker. Back up the key ring; database-stored provider credentials cannot be decrypted without the matching key. Protect the key-ring storage with the host's supported key-management/encryption facilities.
 
@@ -91,7 +91,7 @@ Authenticated API clients can read normalized data through `GET /api/market-data
    dotnet run --project src\TradingAssistant.News.Worker
    ```
 
-   The worker checks enabled providers every five seconds and fetches each source on its configured interval. The dashboard's **Run now** action schedules an immediate fetch; **Stop service** disables polling. Deploy one news-worker replica unless distributed coordination is added.
+   The local launch profile sets `DOTNET_ENVIRONMENT=Development`, so this worker loads the API's shared user-secrets (including `ConnectionStrings:TradingAssistant`). In hosted environments, set `ConnectionStrings__TradingAssistant` instead. The worker checks enabled providers every five seconds and fetches each source on its configured interval. The dashboard's **Run now** action schedules an immediate fetch; **Stop service** disables polling. Deploy one news-worker replica unless distributed coordination is added.
 4. The dashboard displays provider status, article/table counts, articles fetched in the last hour, recent articles, and service logs. Authenticated API clients can read normalized articles from `GET /api/news/articles`. Raw fetched markup/API records are retained in PostgreSQL but are not returned by the article read endpoint.
 5. To enable AI impact analysis, configure the worker's `NewsAnalysis__Endpoint` to an HTTPS internal API URL. Optionally configure `NewsAnalysis__BearerToken` using secret storage; the worker sends provider, title, summary, URL, publication time, and raw data, and expects `{ "sentiment": "...", "impact": "...", "analysis": {} }`. New articles are queued in `news_analysis`; failures are logged and retried with backoff. The analysis worker remains disabled when no endpoint is configured. Keep the token in user-secrets or managed secret storage.
 
